@@ -17,3 +17,5 @@ terminal_app.egg-info/
 .ci-deps/
 artifacts/
 .pytest_cache/
+
+.quality-venv.lock
