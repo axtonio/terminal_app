@@ -1,5 +1,6 @@
 """Run the vendored quality profile using the active application's dependencies."""
 
+import fcntl
 import hashlib
 import json
 import os
@@ -81,6 +82,14 @@ def main():
     action = sys.argv[1]
     if action not in {"quality", "format"}:
         raise SystemExit("Expected quality or format")
+    # Keep the lock outside the environment: rebuilds clear that directory.
+    # Hold it through every tool so another invocation cannot rebuild in use.
+    with (ROOT / ".quality-venv.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        execute(action)
+
+
+def execute(action):
     profile = tomllib.loads((HERE / "project.toml").read_text())
     bindir = environment()
     env = os.environ.copy()
