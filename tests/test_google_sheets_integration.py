@@ -106,7 +106,7 @@ def test_existing_google_document_is_skipped_or_updated(monkeypatch, replace):
     }
     media = Mock()
     monkeypatch.setattr(drive_module, "MediaFileUpload", media)
-    assert reports._upload_file_to_drive(
+    assert drive_module._upload_file_to_drive(
         service, "local.txt", "report", "folder", replace_existing=replace
     ) == ("existing", "report")
     assert files.update.call_count == int(replace)
@@ -115,21 +115,20 @@ def test_existing_google_document_is_skipped_or_updated(monkeypatch, replace):
     service.permissions.assert_not_called()
 
 
-def test_original_public_google_helpers_still_resolve():
-    assert reports.process_image is drive_module.process_image
-    assert reports.process_document is drive_module.process_document
-    assert reports.process_google_document is drive_module.process_google_document
-    assert reports.process_link(Mock(), "https://example.test/report") == (
+def test_drive_helpers_belong_to_drive():
+    for name in ("process_image","process_document","process_google_document","process_link","FILE_TYPE_REGISTRY"):
+        assert not hasattr(reports, name)
+        assert hasattr(drive_module, name)
+    assert drive_module.process_link(Mock(), "https://example.test/report") == (
         '=HYPERLINK("https://example.test/report", "report")'
     )
-    assert reports.FILE_TYPE_REGISTRY is drive_module.FILE_TYPE_REGISTRY
 
 
 def test_split_modules_emit_credentials_logs_with_original_configuration(
     monkeypatch, tmp_path
 ):
     destination = StringIO()
-    monkeypatch.setattr(reports.stream_handler, "stream", destination)
+    monkeypatch.setattr(logging_module.stream_handler, "stream", destination)
     credential_factory = Mock(return_value=object())
     monkeypatch.setattr(
         credentials_module.ServiceAccountCredentials,
@@ -148,11 +147,10 @@ def test_split_modules_emit_credentials_logs_with_original_configuration(
     assert drive_module.logger is reports.logger
     assert dataframe_module.logger is reports.logger
     assert logging_module.logger is reports.logger
-    assert logging_module.formatter is reports.formatter
-    assert reports.stream_handler.formatter is reports.formatter
+    assert logging_module.stream_handler.formatter is logging_module.formatter
     assert reports.logger.level == 20
     assert (
-        sum(handler is reports.stream_handler for handler in reports.logger.handlers)
+        sum(handler is logging_module.stream_handler for handler in reports.logger.handlers)
         == 1
     )
     output = destination.getvalue()

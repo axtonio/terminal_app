@@ -5,7 +5,7 @@ from typing import Any, Callable, Sequence
 
 from .base import Callback
 from .metadata_io import read_metadata
-from .types import PipesResult
+from .types import FilesWithMeta, PipesResult
 from .utils import (
     dataset_stats,
     save_meta_callback,
@@ -23,11 +23,7 @@ class ProcessingConfig:
     use_meta: bool | Sequence[str]
     meta_suffix: str
     prefix: str | None
-    override_files: (
-        list[tuple[Path, dict[str, Any]]]
-        | Callable[[], list[tuple[Path, dict[str, Any]]]]
-        | None
-    ) = None
+    override_files: FilesWithMeta | Callable[[], FilesWithMeta] | None = None
 
 
 @dataclass(slots=True)

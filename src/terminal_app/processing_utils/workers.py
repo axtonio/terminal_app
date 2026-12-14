@@ -17,7 +17,7 @@ from .worker_runtime import WorkerFunction, WorkerReplies
 from .worker_runtime import _worker as _worker
 from .worker_supervision import run_workers
 
-_InputFiles = Sequence[StageItem | tuple[Path | str, dict[str, Any]]]
+_InputFiles = Sequence[StageItem]
 
 
 def _stdout(value):
@@ -50,8 +50,10 @@ def _select_inputs(filtered_files, override_files, annotations, read_json):
         raise ValueError("There are no matching files")
     return normalize_items(
         [
-            (path, {})
-            for path in annotations_to_path_list(annotations, read_json=read_json)
+            StageItem(str(index), path)
+            for index, path in enumerate(
+                annotations_to_path_list(annotations, read_json=read_json)
+            )
         ]
     )
 

@@ -1,4 +1,4 @@
-"""Batch report upload, with compatibility imports for the original module API."""
+"""Batch spreadsheet upload."""
 
 import time
 from pathlib import Path
@@ -9,60 +9,11 @@ import pandas as pd
 from googleapiclient.discovery import build
 from tenacity import Retrying, stop_after_attempt, wait_fixed
 
-from terminal_app.google_sheets.credentials import get_credentials as get_credentials
-from terminal_app.google_sheets.dataframe import (
-    set_with_dataframe_and_images as set_with_dataframe_and_images,
-)
-from terminal_app.google_sheets.drive import (
-    FILE_TYPE_REGISTRY as FILE_TYPE_REGISTRY,
-)
-from terminal_app.google_sheets.drive import (
-    _get_or_create_folder as _get_or_create_folder,
-)
-from terminal_app.google_sheets.drive import (
-    _upload_file_to_drive as _upload_file_to_drive,
-)
-from terminal_app.google_sheets.drive import (
-    process_document as process_document,
-)
-from terminal_app.google_sheets.drive import (
-    process_google_document as process_google_document,
-)
-from terminal_app.google_sheets.drive import (
-    process_image as process_image,
-)
-from terminal_app.google_sheets.drive import (
-    process_link as process_link,
-)
-from terminal_app.google_sheets.formatting import (
-    DUSTY_RED as DUSTY_RED,
-)
-from terminal_app.google_sheets.formatting import (
-    FORMATTING_REGISTRY as FORMATTING_REGISTRY,
-)
-from terminal_app.google_sheets.formatting import (
-    SAGE_GREEN as SAGE_GREEN,
-)
-from terminal_app.google_sheets.formatting import (
-    WARM_SAND as WARM_SAND,
-)
-from terminal_app.google_sheets.formatting import (
-    format_decreasing as format_decreasing,
-)
-from terminal_app.google_sheets.formatting import (
-    format_increasing as format_increasing,
-)
-from terminal_app.google_sheets.formatting import (
-    format_width as format_width,
-)
-from terminal_app.google_sheets.formatting import (
-    format_worksheet,
-)
-from terminal_app.google_sheets.logging import formatter as formatter
-from terminal_app.google_sheets.logging import logger as logger
-from terminal_app.google_sheets.logging import stream_handler as stream_handler
-from terminal_app.google_sheets.types import TColumnConfig as TColumnConfig
-from terminal_app.google_sheets.types import TFile as TFile
+from terminal_app.google_sheets.credentials import get_credentials
+from terminal_app.google_sheets.dataframe import set_with_dataframe_and_images
+from terminal_app.google_sheets.formatting import format_worksheet
+from terminal_app.google_sheets.logging import logger
+from terminal_app.google_sheets.types import TColumnConfig
 
 
 def _dataframes(

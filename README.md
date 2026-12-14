@@ -126,7 +126,7 @@ all_items, successful_items, errors = results["evaluation"]
 Each result has `(all_files, filtered_files, errors)`. `all_files` retains each
 input attempt once, including rejected attempts. `StageItem.item_id` survives
 path changes; path/meta pair unpacking remains available for existing readers.
-Producers that change paths must return `StageItem` with the original identity.
+All producers must return `StageItem` with the original identity and use `StageError` for failures. Paths alone do not identify attempts.
 Errors are keyed events with `StageError(item_id, path, stage, message)` values.
 A leaf holds its own errors; composites aggregate their direct children's errors.
 Final statistics should consume the target composite once rather than concatenate
@@ -183,5 +183,10 @@ ratio denominator is the full selection. `summary.count` is the selection size.
 Empty selections and missing measurements use `null` values/examples rather than NaN.
 
 Existing field patterns and `store_examples` remain supported. Callers should
-specify `kind`; configurations without it retain the legacy `is_` convention.
+specify `kind` explicitly. Missing kinds are rejected regardless of the field name.
 The former flat statistics keys and separate examples map are no longer emitted.
+
+Use terminal_app.google_sheets.send_to_google to upload a report. Drive,
+formatting and credential helpers are available in their respective modules.
+The browser adapter uses Selenium directly. Supply host:port or URL-escaped
+user:password@host:port. Credentials are scoped to challenges from that proxy.

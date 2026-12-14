@@ -58,6 +58,9 @@ def test_browser_factory_receives_existing_proxy_and_options(monkeypatch, fullsc
     driver_factory = Mock()
     monkeypatch.setattr(proxy_module, "Chrome", driver_factory)
 
+    fetch = Mock()
+    socket = Mock()
+    driver_factory.return_value.start_devtools.return_value = (Mock(fetch=fetch), socket)
     result = proxy_module.open_driver(
         "user:secret@proxy.test:8000", fullscreen, 800, 600, "/custom/chromedriver"
     )
@@ -66,6 +69,8 @@ def test_browser_factory_receives_existing_proxy_and_options(monkeypatch, fullsc
     kwargs = driver_factory.call_args.kwargs
     assert kwargs["service"].path == "/custom/chromedriver"
     assert kwargs["options"].arguments == [
+        "--proxy-server=http://proxy.test:8000",
+        "--proxy-bypass-list=localhost;127.0.0.1",
         "--start-maximized" if fullscreen else "--window-size=800,600"
     ]
     assert kwargs["options"].experimental_options == {
@@ -73,10 +78,22 @@ def test_browser_factory_receives_existing_proxy_and_options(monkeypatch, fullsc
         "useAutomationExtension": False,
         "detach": True,
     }
-    assert kwargs["seleniumwire_options"] == {
-        "proxy": {
-            "http": "http://user:secret@proxy.test:8000",
-            "https": "http://user:secret@proxy.test:8000",
-            "no_proxy": "localhost,127.0.0.1",
-        }
-    }
+    assert "secret" not in repr(kwargs["options"].to_capabilities())
+    authenticate = socket.add_callback.call_args_list[0].args[1]
+    challenge = Mock(source="Proxy", origin="http://proxy.test:8000")
+    event = Mock(auth_challenge=challenge)
+    authenticate(event)
+    fetch.AuthChallengeResponse.assert_called_with("ProvideCredentials","user","secret")
+    for source, origin in [("Server","http://proxy.test:8000"),("Proxy","http://other.test:8000")]:
+        challenge.source, challenge.origin = source, origin
+        authenticate(event)
+        fetch.AuthChallengeResponse.assert_called_with("Default")
+
+
+def test_plain_proxy_does_not_start_authentication(monkeypatch):
+    factory = Mock()
+    monkeypatch.setattr(proxy_module, "Chrome", factory)
+    proxy_module.open_driver("proxy.test:8000")
+    factory.return_value.start_devtools.assert_not_called()
+    with pytest.raises(ValueError, match="credentials"):
+        proxy_module.open_driver("user@proxy.test:8000")

@@ -109,7 +109,7 @@ def save_meta_callback(
         ), "stats_key is required when stage_name is provided"
     stage_index = list(stages.keys()).index(stage_name) if stage_name else -1
     all_files, filtered, errors = list(stages.values())[stage_index]
-    selected = filtered if filtered_only else all_files
+    selected = normalize_items(filtered if filtered_only else all_files)
     if for_each_file:
         settings = MetaFileSettings(
             stats_key,
@@ -120,9 +120,7 @@ def save_meta_callback(
             relative,
         )
         for item in selected:
-            file, meta = item
-            item_id = item.item_id if isinstance(item, StageItem) else None
-            save_item_metadata(file, meta, errors, settings, item_id)
+            save_item_metadata(item.path, item.meta, errors, settings, item.item_id)
     if output_path:
         write_json(output_path, [meta for _, meta in selected], relative)
         logger.info(f"Save {output_path}")
