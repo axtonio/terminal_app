@@ -3,4 +3,3 @@
 from typing import Literal
 
 TColumnConfig = Literal["type", "formatting"]
-TFile = Literal["image", "document", "google_document"]

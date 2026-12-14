@@ -42,15 +42,12 @@ testpaths = ["tests"]
 filterwarnings = [
     "error",
     "ignore::pytest.PytestUnraisableExceptionWarning",
-    # selenium-wire vendors legacy mitmproxy; keep these exceptions scoped to it.
-    'ignore:pkg_resources is deprecated as an API:Warning:seleniumwire\.thirdparty\.mitmproxy\.contrib\.kaitaistruct\.tls_client_hello',
-    "ignore:'leaveWhitespace' deprecated:DeprecationWarning:seleniumwire\\.thirdparty\\.mitmproxy\\.command_lexer",
 ]
 
 
 [project.optional-dependencies]
 dev = ["pytest", "setuptools", "types-requests", "types-tqdm", "types-tabulate", "google-api-python-client-stubs"]
-request_utils = ["selenium", "selenium-wire", "blinker<1.8", "setuptools<81", "paramiko"]
+request_utils = ["selenium>=4.30", "paramiko"]
 google_sheets = [
 	"gspread",
 	"pandas",

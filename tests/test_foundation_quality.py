@@ -212,7 +212,7 @@ def test_core_imports_without_integration_extras(tmp_path):
     # A fresh interpreter prevents earlier integration tests from hiding eager imports.
     code = dedent("""
         import sys
-        sys.modules.update(selenium=None, seleniumwire=None, torch=None, gspread=None)
+        sys.modules.update(selenium=None, torch=None, gspread=None)
         from terminal_app.processing_utils.core import run_stages
         from terminal_app.utils.utils import cuda_count
         assert callable(run_stages)

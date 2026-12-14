@@ -1,4 +1,5 @@
 import json
+import pytest
 from pathlib import Path
 
 from terminal_app.processing_utils.statistics import calculate_stats
@@ -109,3 +110,11 @@ def test_writer_preserves_explicit_file_key_without_copying_sibling(tmp_path: Pa
         "custom_input": str(path),
         "score": {"value": 0},
     }
+
+
+def test_metric_names_do_not_select_an_aggregation():
+    data = [("one", {"is_count": 2})]
+    with pytest.raises(ValueError, match="is_count"):
+        calculate_stats(data, {"is_count": {}})
+    result = calculate_stats(data, {"is_count": {"kind": "statistics"}})
+    assert result["statistics"]["is_count"]["mean"]["value"] == 2

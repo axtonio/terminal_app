@@ -96,20 +96,10 @@ def _owned_metadata(meta: dict, settings: MetaFileSettings) -> dict:
     return update
 
 
-def _matches_item(key, error, file, item_id):
-    if isinstance(error, StageError):
-        return error.item_id == item_id if item_id is not None else error.path == file
-    return key == file
-
-
 def _error_metadata(
-    file: Path, errors: dict, stats_key: str | None, item_id: str | None
+    errors: dict[str, StageError], stats_key: str | None, item_id: str
 ) -> dict:
-    messages = [
-        error.message if isinstance(error, StageError) else str(error)
-        for key, error in errors.items()
-        if _matches_item(key, error, file, item_id)
-    ]
+    messages = [error.message for error in errors.values() if error.item_id == item_id]
     if not messages:
         return {}
     entry = {"error": "; ".join(messages)}
@@ -121,7 +111,7 @@ def save_item_metadata(
     meta: dict,
     errors: dict,
     settings: MetaFileSettings,
-    item_id: str | None = None,
+    item_id: str,
 ) -> None:
     path = settings.output_path(file)
     saved = _existing_metadata(path, settings)
@@ -134,7 +124,7 @@ def save_item_metadata(
     failure = (
         {}
         if section.get("error") or section.get("warning")
-        else _error_metadata(file, errors, settings.stats_key, item_id)
+        else _error_metadata(errors, settings.stats_key, item_id)
     )
     if settings.stats_key and failure:
         update[settings.stats_key] = {**section, **failure[settings.stats_key]}

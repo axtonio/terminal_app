@@ -38,17 +38,14 @@ def test_save_matches_error_identity_after_path_change(tmp_path):
     }
 
 
-def test_legacy_save_still_matches_path_errors(tmp_path):
+def test_save_requires_identity_before_writing(tmp_path):
     path = tmp_path / "sample.stl"
-    save_meta_callback(
-        {"metric": ([(path, {})], [], {path: "failed"})},
-        "metric",
-        "score",
-        for_each_file=True,
-    )
-    assert json.loads((tmp_path / "sample_meta.json").read_text()) == {
-        "score": {"error": "failed"}
-    }
+    with pytest.raises(TypeError, match="StageItem"):
+        save_meta_callback(
+            {"metric": ([(path, {})], [], {path: "failed"})},
+            "metric", "score", for_each_file=True,
+        )
+    assert not (tmp_path / "sample_meta.json").exists()
 
 
 def test_failed_symlink_replacement_keeps_source_and_link(tmp_path):

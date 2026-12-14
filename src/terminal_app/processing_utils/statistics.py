@@ -81,7 +81,7 @@ def _observed_items(data, field):
 
 
 def _field_kind(field, config):
-    kind = config.get("kind", "ratio" if field.startswith("is_") else "statistics")
+    kind = config.get("kind")
     if kind not in ("statistics", "ratio"):
         raise ValueError(f"Unknown field kind for {field}: {kind}")
     return kind
@@ -92,8 +92,7 @@ def calculate_stats(
 ):
     """Describe one selection. Group predicates and overall metrics live elsewhere.
 
-    Each field declares ``kind='statistics'`` or ``kind='ratio'``. Legacy
-    configurations without a kind retain the old ``is_`` convention. Ratio
+    Each field declares ``kind='statistics'`` or ``kind='ratio'``. Ratio
     denominators use the complete group, including missing observations. Missing
     observations are never selected as negative examples.
     """

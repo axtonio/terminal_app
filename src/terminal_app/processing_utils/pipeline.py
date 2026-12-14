@@ -154,14 +154,9 @@ def _normalize_errors(raw_errors, all_files, path) -> ErrorsDict:
     by_id = {item.item_id: item for item in all_files}
     errors: ErrorsDict = {}
     for key, error in raw_errors.items():
-        if isinstance(error, StageError):
-            errors = _add_stage_error(errors, key, error, by_id, path)
-        else:
-            matches = [item for item in all_files if item.path == key]
-            if not matches:
-                raise ValueError(f"Error references an unknown item: {key}")
-            for item in matches:
-                add_error(errors, item, path, str(error))
+        if not isinstance(error, StageError):
+            raise TypeError("Each failure must be a StageError")
+        errors = _add_stage_error(errors, key, error, by_id, path)
     return errors
 
 
@@ -182,8 +177,8 @@ def _restore_missing(all_files, source, path, errors):
 
 def _normalize_result(result, source, path) -> StageResult:
     all_files, filtered, raw_errors = result
-    all_files = normalize_items(all_files, source)
-    filtered = normalize_items(filtered, all_files)
+    all_files = normalize_items(all_files)
+    filtered = normalize_items(filtered)
     declared = {item.item_id for item in all_files}
     if any(item.item_id not in declared for item in filtered):
         raise ValueError(f"Stage {path} passed an item absent from all_files")
