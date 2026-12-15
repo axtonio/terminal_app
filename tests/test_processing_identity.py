@@ -54,3 +54,20 @@ def test_explicit_ids_allow_reordered_attempts_with_same_path():
         ("b", "b"),
         ("a", "a"),
     ]
+
+
+def test_stage_item_is_only_accessible_through_fields():
+    item = StageItem("a", Path("one"), {"score": 0})
+    with pytest.raises(TypeError):
+        path, meta = item
+    with pytest.raises(TypeError):
+        item[0]
+    with pytest.raises(TypeError):
+        item[-1]
+    with pytest.raises(TypeError):
+        item[:]
+
+
+def test_metadata_cannot_claim_a_different_identity():
+    with pytest.raises(ValueError, match="item_id"):
+        normalize_items([StageItem("a", Path("input"), {"item_id": "b"})])

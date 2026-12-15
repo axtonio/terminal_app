@@ -124,8 +124,11 @@ all_items, successful_items, errors = results["evaluation"]
 ```
 
 Each result has `(all_files, filtered_files, errors)`. `all_files` retains each
-input attempt once, including rejected attempts. `StageItem.item_id` survives
-path changes; path/meta pair unpacking remains available for existing readers.
+input attempt once, including rejected attempts. Callbacks read `item.path`,
+`item.meta` and `item.item_id`. Keep the original ID when changing a path or
+combining branches. Each metadata JSON record and each exported pickle row
+includes that ID under the reserved key `item_id`. Cache reads require an exact
+match. Per-file writes require separate destinations for distinct attempts.
 All producers must return `StageItem` with the original identity and use `StageError` for failures. Paths alone do not identify attempts.
 Errors are keyed events with `StageError(item_id, path, stage, message)` values.
 A leaf holds its own errors; composites aggregate their direct children's errors.
