@@ -85,6 +85,7 @@ def test_section_save_preserves_newer_sibling_metadata(tmp_path: Path):
         {"iou": ([item], [item], {})}, "iou", "iou_statistics", for_each_file=True
     )
     assert json.loads(output.read_text()) == {
+        "item_id": "id",
         "cd_statistics": {"CD": 2},
         "iou_statistics": {"IoU": 0.8},
         "iou_file": "current.stl",
@@ -107,6 +108,7 @@ def test_writer_preserves_explicit_file_key_without_copying_sibling(tmp_path: Pa
         file_key="custom_input",
     )
     assert json.loads((tmp_path / "sample_meta.json").read_text()) == {
+        "item_id": "id",
         "custom_input": str(path),
         "score": {"value": 0},
     }

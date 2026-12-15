@@ -69,22 +69,18 @@ def save_pickle_callback(
     output_path: Path | str,
     mapping: dict[str, str],
 ):
-    filtered_files: list[dict[str, Path]] = [
-        {k: Path(m[k]) for k in mapping} for f, m in list(stages.values())[-1][1]
-    ]
-
-    result: list[dict[str, str]] = []
-    for py_file in filtered_files:
-        result.append(
-            {
-                mapping[k]: (
-                    file.relative_to(root_folder).as_posix()
-                    if root_folder
-                    else file.as_posix()
-                )
-                for k, file in py_file.items()
-            }
-        )
+    if "item_id" in mapping.values():
+        raise ValueError("Pickle mapping cannot overwrite item_id")
+    filtered = normalize_items(next(reversed(stages.values()))[1])
+    result = []
+    for item in filtered:
+        row = {"item_id": item.item_id}
+        for key, name in mapping.items():
+            path = Path(item.meta[key])
+            row[name] = (
+                path.relative_to(root_folder) if root_folder else path
+            ).as_posix()
+        result.append(row)
 
     Path(output_path).write_bytes(pickle.dumps(result))
     logger.info(f"Save {output_path}")
@@ -119,10 +115,15 @@ def save_meta_callback(
             update_if_exists,
             relative,
         )
-        for item in selected:
-            save_item_metadata(item.path, item.meta, errors, settings, item.item_id)
+        destinations = [settings.output_path(item.path) for item in selected]
+        names = {path.parent.resolve() / path.name for path in destinations}
+        if len(names) != len(selected):
+            raise ValueError("Stage items share a metadata destination")
+        for item, path in zip(selected, destinations, strict=True):
+            save_item_metadata(path, item, errors, settings)
     if output_path:
-        write_json(output_path, [meta for _, meta in selected], relative)
+        rows = [{**item.meta, "item_id": item.item_id} for item in selected]
+        write_json(output_path, rows, relative)
         logger.info(f"Save {output_path}")
 
 
@@ -206,16 +207,15 @@ def stage_stats(
     stats_key: str,
 ):
 
-    all_files = [
-        (m[file_key], m[stats_key])
-        for f, m in stages[stage_name][0]
-        if file_key in m and stats_key in m
-    ]
-    filtered_files = [
-        (m[file_key], m[stats_key])
-        for f, m in list(stages.values())[-1][1]
-        if file_key in m and stats_key in m
-    ]
+    def records(items: FilesWithMeta):
+        return [
+            (item.meta[file_key], item.meta[stats_key])
+            for item in normalize_items(items)
+            if file_key in item.meta and stats_key in item.meta
+        ]
+
+    all_files = records(stages[stage_name][0])
+    filtered_files = records(next(reversed(stages.values()))[1])
 
     stats[stats_key] = {
         f"all_{file_key}": calculate_stats(all_files, field_configs),

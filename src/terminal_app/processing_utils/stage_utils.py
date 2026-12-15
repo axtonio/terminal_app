@@ -224,6 +224,15 @@ def process_meta_file(meta_file: Path, meta: dict[str, Any], stats_key: str):
 
     saved_meta = read_metadata(meta_file)
     failed_filter = saved_meta.get("error", None)
+    if not failed_filter and stats_key not in saved_meta:
+        return None
+    item_id = meta.get("item_id")
+    if (
+        not isinstance(item_id, str)
+        or not item_id.strip()
+        or saved_meta.get("item_id") != item_id
+    ):
+        raise ValueError("Missing or conflicting cache item_id")
     if failed_filter:
         meta[stats_key] = dict(saved_meta.get(stats_key) or {})
         meta[stats_key]["error"] = failed_filter

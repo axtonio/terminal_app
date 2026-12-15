@@ -18,7 +18,7 @@ def test_filtered_save_does_not_copy_another_items_error_with_the_same_path(tmp_
         filtered_only=True,
         for_each_file=True,
     )
-    assert json.loads((tmp_path / "shared_meta.json").read_text()) == {"score": {}}
+    assert json.loads((tmp_path / "shared_meta.json").read_text()) == {"item_id": "good", "score": {}}
 
 
 def test_save_matches_error_identity_after_path_change(tmp_path):
@@ -33,6 +33,7 @@ def test_save_matches_error_identity_after_path_change(tmp_path):
         for_each_file=True,
     )
     assert json.loads((tmp_path / "output_meta.json").read_text()) == {
+        "item_id": "id",
         "score": {"elapsed": 2, "error": "computation failed"},
         "input": str(path),
     }

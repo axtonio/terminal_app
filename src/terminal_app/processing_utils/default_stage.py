@@ -119,6 +119,7 @@ def _prepare_item(item: StageItem, statistics_key: str, file_key: str) -> StageI
     # Clear owned cached data in the parent as well: a killed worker cannot
     # return its cleanup, and fallback must never mistake yesterday's score
     # for the current attempt's result. Sibling metadata remains untouched.
+    item.meta["item_id"] = item.item_id
     item.meta[statistics_key] = {}
     item.meta[file_key] = str(item.path)
     return item

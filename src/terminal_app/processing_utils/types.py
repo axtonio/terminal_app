@@ -1,15 +1,11 @@
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 
 @dataclass
 class StageItem:
-    """One attempt, whose identity survives file changes and parallel branches.
-
-    Pair iteration/indexing supports existing path/meta consumers. Producers must
-    preserve ``item_id`` when they change a path or metadata.
-    """
+    """One attempt, whose identity survives file changes and parallel branches."""
 
     item_id: str
     path: Path
@@ -17,12 +13,6 @@ class StageItem:
 
     def __post_init__(self):
         self.path = Path(self.path)
-
-    def __iter__(self) -> Iterator[Any]:
-        return iter((self.path, self.meta))
-
-    def __getitem__(self, index: int):
-        return (self.path, self.meta)[index]
 
 
 @dataclass(frozen=True)
@@ -73,3 +63,5 @@ def _validate_item(item):
         raise TypeError("Each input and output must be a StageItem")
     if not isinstance(item.item_id, str) or not item.item_id.strip():
         raise ValueError("Missing item_id in stage input or result")
+    if item.meta.get("item_id", item.item_id) != item.item_id:
+        raise ValueError("Metadata item_id differs from StageItem.item_id")

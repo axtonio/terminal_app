@@ -35,6 +35,7 @@ def test_regular_save_preserves_unowned_protocol_values(tmp_path, relative, stat
         for_each_file=True,
     )
     assert json.loads(target.read_text()) == {
+        "item_id": "id",
         "generation_statistics": protocol,
         "sibling": sibling,
         "score": {"value": 3},
@@ -77,6 +78,7 @@ def test_link_materialization_rebases_only_explicit_value_references(tmp_path, r
     loaded = read_metadata(target)
     assert Path(loaded["sibling_statistics"]["nested"][0]["preview"]).resolve() == preview
     assert saved == {
+        "item_id": "id",
         "sibling_statistics": {
             **sibling,
             "nested": [{"preview": stored_preview}],

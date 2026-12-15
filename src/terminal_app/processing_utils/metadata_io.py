@@ -10,9 +10,9 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, Callable
 
-from terminal_app.utils.utils import recursive_map, to_relative
+from terminal_app.utils.utils import to_relative
 
-from .types import StageError
+from .types import StageError, StageItem
 
 
 def json_default(obj: Any) -> str:
@@ -21,20 +21,43 @@ def json_default(obj: Any) -> str:
     raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
 
 
+def _map_values(data: Any, convert: Callable) -> Any:
+    """Keep item identities opaque, including those that look like paths."""
+    if isinstance(data, dict):
+        return {
+            key: value if key == "item_id" else _map_values(value, convert)
+            for key, value in data.items()
+        }
+    if isinstance(data, (tuple, list)):
+        return [_map_values(value, convert) for value in data]
+    return convert(data)
+
+
+def _relative(data: Any, path: Path) -> Any:
+    return _map_values(data, lambda value: to_relative(value, path.parent))
+
+
 def write_json(path: Path | str, data: Any, relative: bool) -> None:
     path = Path(path)
-    payload = to_relative(data, path.parent) if relative else data
+    payload = _relative(data, path) if relative else data
     path.write_text(
         json.dumps(payload, indent=2, ensure_ascii=False, default=json_default)
     )
+
+
+def _unique_fields(pairs):
+    record = dict(pairs)
+    if len(record) != len(pairs):
+        raise ValueError("Duplicate key in stage metadata")
+    return record
 
 
 def read_metadata(path: Path) -> dict:
     source_root = path.resolve().parent.as_posix()
     # Expand decoded values so quoted directory names cannot corrupt JSON.
     # Linked metadata keeps references relative to the source file's directory.
-    return recursive_map(
-        json.loads(path.read_text()),
+    return _map_values(
+        json.loads(path.read_text(), object_pairs_hook=_unique_fields),
         lambda value: (
             value.replace("{json_path}", source_root)
             if isinstance(value, str)
@@ -64,11 +87,10 @@ def _existing_metadata(path: Path, settings: MetaFileSettings) -> dict | None:
         return None
     if not settings.update_if_exists:
         return {}
-    saved = json.loads(path.read_text())
+    saved = json.loads(path.read_text(), object_pairs_hook=_unique_fields)
     if path.is_symlink() and path.resolve().parent != path.parent.resolve():
-        saved = _rebase_references(
-            saved, to_relative(path.resolve().parent, path.parent)
-        )
+        root = to_relative(path.resolve().parent, path.parent)
+        saved = _map_values(saved, lambda value: _rebase_references(value, root))
     return saved
 
 
@@ -76,10 +98,6 @@ def _rebase_references(data: Any, root: str) -> Any:
     # Materializing a link changes the base of explicit path references. Keys
     # and embedded tokens remain opaque protocol data, even in linked metadata.
     # Keep references token-based so persistence does not introduce absolute paths.
-    if isinstance(data, dict):
-        return {key: _rebase_references(value, root) for key, value in data.items()}
-    if isinstance(data, list):
-        return [_rebase_references(value, root) for value in data]
     if isinstance(data, str) and data.startswith("{json_path}/"):
         return root + data.removeprefix("{json_path}")
     return data
@@ -107,24 +125,22 @@ def _error_metadata(
 
 
 def save_item_metadata(
-    file: Path,
-    meta: dict,
+    path: Path,
+    item: StageItem,
     errors: dict,
     settings: MetaFileSettings,
-    item_id: str,
 ) -> None:
-    path = settings.output_path(file)
     saved = _existing_metadata(path, settings)
     if saved is None:
         return
     # A leaf owns only its statistics and file keys. Read sibling sections from
     # disk instead of restoring them from the leaf's older metadata snapshot.
-    update = _owned_metadata(meta, settings)
+    update = _owned_metadata(item.meta, settings)
     section = update.get(settings.stats_key, {}) if settings.stats_key else update
     failure = (
         {}
         if section.get("error") or section.get("warning")
-        else _error_metadata(errors, settings.stats_key, item_id)
+        else _error_metadata(errors, settings.stats_key, item.item_id)
     )
     if settings.stats_key and failure:
         update[settings.stats_key] = {**section, **failure[settings.stats_key]}
@@ -134,7 +150,14 @@ def save_item_metadata(
         return
     # Only the stage-owned update may be made relative. Existing sections of a
     # regular file are protocol data and must not pass through path conversion.
-    saved.update(to_relative(update, path.parent) if settings.relative else update)
+    if "item_id" in saved and saved["item_id"] != item.item_id:
+        raise ValueError("Destination item_id differs from StageItem.item_id")
+    saved.update(_relative(update, path) if settings.relative else update)
+    saved["item_id"] = item.item_id
+    _write_metadata(path, saved)
+
+
+def _write_metadata(path: Path, saved: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_symlink():
         write_json(path, saved, relative=False)

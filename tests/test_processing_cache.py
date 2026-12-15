@@ -39,7 +39,7 @@ def test_cache_policy_controls_symlink_inputs_and_callbacks_still_run(tmp_path: 
     source = tmp_path / "source.stl"
     source.write_text("mesh")
     source.with_name("source_meta.json").write_text(
-        json.dumps({"sample_statistics": {"value": 1}})
+        json.dumps({"item_id": "id", "sample_statistics": {"value": 1}})
     )
     link = tmp_path / "link.stl"
     link.symlink_to(source.name)
@@ -72,6 +72,7 @@ def test_missing_input_replaces_stale_owned_section(tmp_path: Path):
         "metric"
     ]
     assert result[0][0].meta == {
+        "item_id": "id",
         "sample_file": str(source.path),
         "sample_statistics": {"error": "file_not_exist"},
         "other": {"keep": 3},
@@ -83,7 +84,7 @@ def test_cached_global_failure_cannot_restore_stale_sibling_sections(tmp_path: P
     source = tmp_path / "input"
     source.write_text("mesh")
     source.with_name("input_meta.json").write_text(
-        json.dumps({"error": "failed", "sibling_statistics": {"value": 0}})
+        json.dumps({"item_id": "id", "error": "failed", "sibling_statistics": {"value": 0}})
     )
     item = StageItem("id", source, {"sibling_statistics": {"value": 8}})
     result = run_stages([build_stage(True)], filtered_files=[item], use_meta=True)[
@@ -150,7 +151,7 @@ def test_symlink_cache_saves_locally_without_changing_source(
     preview = source_dir / "preview.png"
     preview.write_bytes(b"preview")
     source_meta = source_dir / "original_meta.json"
-    payload = {"sibling_statistics": {"preview": "{json_path}/preview.png", "value": 3}}
+    payload = {"item_id": "id", "sibling_statistics": {"preview": "{json_path}/preview.png", "value": 3}}
     if has_cached_section:
         payload["sample_statistics"] = {
             "value": 1,
