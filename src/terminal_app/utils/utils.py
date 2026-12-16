@@ -280,51 +280,61 @@ def recursive_map(data: Any, func: Callable[[Any], Any]) -> Any:
     return func(data)
 
 
-def _make_relative(path: Path | str, root: Path) -> str:
+def _absolute(path: Path, follow: bool) -> Path:
+    return path.resolve() if follow else Path(os.path.abspath(path))
+
+
+def _make_relative(path: Path, root: Path, follow: bool) -> str:
     try:
-        return (
-            Path("{json_path}") / os.path.relpath(Path(path).resolve(), root)
-        ).as_posix()
+        relative = os.path.relpath(_absolute(path, follow), root)
+        return (Path("{json_path}") / relative).as_posix()
     except ValueError:
-        return Path(path).as_posix()
+        return path.as_posix()
 
 
-def _resolve_relative_path(path: Path, root: Path) -> str:
-    return path.as_posix() if path.is_absolute() else (root / path).resolve().as_posix()
-
-
-def _restore_relative_string(path: Path, root: Path, original: str) -> str:
-    resolved = (root / path).resolve()
+def _restore_relative_string(
+    path: Path, root: Path, original: str, follow: bool
+) -> str:
+    resolved = _absolute(root / path, follow)
     if not path.is_absolute() and resolved.exists():
         return resolved.as_posix()
     return original
 
 
-def _relative_string(value: str, root: Path, reverse: bool) -> str:
+def _relative_string(value: str, root: Path, reverse: bool, follow: bool) -> str:
     try:
         path = Path(value)
         if reverse:
-            return _restore_relative_string(path, root, value)
-        return _make_relative(path, root) if path.exists() else value
+            return _restore_relative_string(path, root, value, follow)
+        exists = path.exists() or (not follow and path.is_symlink())
+        return _make_relative(path, root, follow) if exists else value
     except (OSError, ValueError, RuntimeError):
         return value
 
 
-def _relative_item(value: Any, root: Path, reverse: bool) -> Any:
+def _relative_item(value: Any, root: Path, reverse: bool, follow: bool) -> Any:
     if isinstance(value, Path):
-        return (
-            _resolve_relative_path(value, root)
-            if reverse
-            else _make_relative(value, root)
-        )
+        if reverse:
+            target = value if value.is_absolute() else _absolute(root / value, follow)
+            return target.as_posix()
+        return _make_relative(value, root, follow)
     if isinstance(value, str):
-        return _relative_string(value, root, reverse)
+        return _relative_string(value, root, reverse, follow)
     return value
 
 
-def to_relative(data: Any, root: Path | str, reverse: bool = False) -> Any:
-    base = Path(root).resolve()
-    return recursive_map(data, lambda value: _relative_item(value, base, reverse))
+def to_relative(
+    data: Any,
+    root: Path | str,
+    reverse: bool = False,
+    *,
+    resolve_symlinks: bool = True,
+) -> Any:
+    """Map nested paths relative to root, optionally keeping local symlink names."""
+    base = _absolute(Path(root), resolve_symlinks)
+    return recursive_map(
+        data, lambda value: _relative_item(value, base, reverse, resolve_symlinks)
+    )
 
 
 def link_file(link: Path, output_path: Path):
