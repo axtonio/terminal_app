@@ -193,3 +193,12 @@ Use terminal_app.google_sheets.send_to_google to upload a report. Drive,
 formatting and credential helpers are available in their respective modules.
 The browser adapter uses Selenium directly. Supply host:port or URL-escaped
 user:password@host:port. Credentials are scoped to challenges from that proxy.
+
+### Local file aliases
+
+`to_relative(data, root, reverse=False, *, resolve_symlinks=True)` follows
+links by default. When recording a local reference such as `part_gt.stl`,
+pass `resolve_symlinks=False` to preserve its name relative to the JSON
+directory. This applies to paths and existing filenames inside nested lists
+and mappings. Linked JSON metadata still resolves relative to its source
+directory when read or materialized.
