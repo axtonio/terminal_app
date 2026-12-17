@@ -110,3 +110,33 @@ def calculate_stats(
                 items, config.get("store_examples", False)
             )
     return result
+
+
+def _consistent_ratio(size: int, count: int, ratio: float | None) -> bool:
+    if type(count) is not int or not 0 <= count <= size:
+        return False
+    if ratio is None:
+        return count == 0
+    return type(ratio) in (int, float) and size > 0 and ratio == count / size
+
+
+def validate_ratios(groups: dict[str, Any]) -> None:
+    """Check standard ratios on the final groups before storing the summary.
+
+    Missing observations count towards the denominator. Without observations
+    the ratio is unknown, which still requires zero positive observations.
+    """
+    for name, group in groups.items():
+        _validate_group(name, group)
+
+
+def _validate_group(name: str, group: dict[str, Any]) -> None:
+    size = group["summary"]["count"]
+    if type(size) is not int or size < 0:
+        raise ValueError(f"results.groups.{name}.summary.count: invalid group size")
+    for field, cell in group["ratios"].items():
+        if not _consistent_ratio(size, cell["count"], cell["ratio"]):
+            raise ValueError(
+                f"results.groups.{name}.ratios.{field}.ratio: "
+                "ratio contradicts the positive count and group size"
+            )

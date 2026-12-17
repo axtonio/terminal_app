@@ -2,7 +2,7 @@ import json
 import pytest
 from pathlib import Path
 
-from terminal_app.processing_utils.statistics import calculate_stats
+from terminal_app.processing_utils.statistics import calculate_stats, validate_ratios
 from terminal_app.processing_utils.types import StageItem
 from terminal_app.processing_utils.utils import save_meta_callback
 
@@ -120,3 +120,22 @@ def test_metric_names_do_not_select_an_aggregation():
         calculate_stats(data, {"is_count": {}})
     result = calculate_stats(data, {"is_count": {"kind": "statistics"}})
     assert result["statistics"]["is_count"]["mean"]["value"] == 2
+
+
+@pytest.mark.parametrize("observations", [[], [None], [False], [True, False, None]])
+def test_ratios_match_group_including_missing_observations(observations):
+    group = calculate_stats(
+        [(str(i), {"flag": flag}) for i, flag in enumerate(observations)], FIELDS
+    )
+    validate_ratios({"all": group, "empty": calculate_stats([], FIELDS)})
+
+
+@pytest.mark.parametrize(
+    ("count", "ratio"),
+    [(0, 1), (1, 0), (1, 1), (1, None), (3, 1.5), (False, 0), (0, False)],
+)
+def test_inconsistent_ratio_is_localised_before_export(count, ratio):
+    group = calculate_stats([("a", {"flag": True}), ("b", {"flag": None})], FIELDS)
+    group["ratios"]["flag"].update(count=count, ratio=ratio)
+    with pytest.raises(ValueError, match=r"results\.groups\.valid\.ratios\.flag\.ratio"):
+        validate_ratios({"valid": group})
