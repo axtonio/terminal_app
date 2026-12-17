@@ -202,3 +202,11 @@ pass `resolve_symlinks=False` to preserve its name relative to the JSON
 directory. This applies to paths and existing filenames inside nested lists
 and mappings. Linked JSON metadata still resolves relative to its source
 directory when read or materialized.
+
+### Group ratios
+
+Use `terminal_app.processing_utils.statistics.validate_ratios(groups)` on
+the final grouped statistics before publication. Each standard ratio divides
+the number of positive observations by the entire group size. Missing values
+contribute to group size. With no observations, the count is zero and the
+ratio is null. A failed check identifies the group and field.
