@@ -172,7 +172,10 @@ result = calculate_stats(
     [("sample.stl", {"distance": 0.0, "invalid": False})],
     {
         "distance": {"kind": "statistics", "store_examples": True},
-        "invalid": {"kind": "ratio", "store_examples": True},
+        "invalid": {
+            "kind": "ratio", "store_examples": True,
+            "classes": [{"value": True, "label": "Invalid"}, {"value": False, "label": "Valid"}],
+        },
     },
 )
 ```
@@ -180,13 +183,15 @@ result = calculate_stats(
 Numeric summaries contain `{value, example}` for mean, median, min, max, standard
 deviation and 25/75/90 percentiles. Representative examples are the nearest real
 observation; standard deviation has no example. Zero values remain visible.
-Ratio fields contain positive `count`, `ratio`, `positive_example` and
-`negative_example`. Missing flags never become negative examples. The
-ratio denominator is the full selection. `summary.count` is the selection size.
-Empty selections and missing measurements use `null` values/examples rather than NaN.
+Ratio fields contain `observed_count`, `observed_ratio` and an ordered `classes`
+array with `value`, `count`, `ratio` and the first available `example` per class.
+Coverage divides observations by `summary.count`. Class proportions divide by
+`observed_count`. A zero denominator gives `null`. Only missing and null values
+are unobserved. JSON strings, booleans and numbers are distinct classes.
 
-Existing field patterns and `store_examples` remain supported. Callers should
-specify `kind` explicitly. Missing kinds are rejected regardless of the field name.
+Expand field patterns against metric declarations before grouping. Pass all
+explicit fields even for an empty selection. Missing kinds and unknown classes
+are rejected.
 Use the keyword argument `statistics` to select the exact numeric calculations.
 The two additional statistics `best_second_gap` and `best_quantile_90_gap`
 measure the distance from the best observation to the runner-up and to the
@@ -211,7 +216,5 @@ directory when read or materialized.
 ### Group ratios
 
 Use `terminal_app.processing_utils.statistics.validate_ratios(groups)` on
-the final grouped statistics before publication. Each standard ratio divides
-the number of positive observations by the entire group size. Missing values
-contribute to group size. With no observations, the count is zero and the
-ratio is null. A failed check identifies the group and field.
+the final grouped statistics before publication to check coverage, class
+counts and proportions. A failed check identifies the group and field.
