@@ -37,20 +37,62 @@ def _field_configs(data, field_configs):
     return result
 
 
-def _numeric(items, store_examples):
+_GAPS = ("best_second_gap", "best_quantile_90_gap")
+
+
+def _requested(statistics):
+    if statistics is None:
+        return tuple(_STATISTICS)
+    names = tuple(statistics)
+    unknown = set(names).difference(_STATISTICS, _GAPS)
+    if unknown or len(set(names)) != len(names):
+        raise ValueError(f"Unknown or repeated statistics: {names}")
+    return names
+
+
+def _gap(values, name, direction):
+    if direction is None:
+        return None
+    if name == "best_second_gap":
+        if len(values) < 2:
+            return None
+        first, second = sorted(values, reverse=direction == "max")[:2]
+        return abs(first - second)
+    percentile = float(_STATISTICS["quantile_90"](values))
+    if direction == "max":
+        return max(values) - percentile
+    return percentile - min(values)
+
+
+def _numeric(items, config, statistics):
     values = [float(value) for _, value in items]
     paths = [path for path, _ in items]
+    direction = config.get("direction")
+    if direction not in ("min", "max", None):
+        raise ValueError(f"Unknown metric direction: {direction}")
     result: dict[str, dict[str, Any]] = {
-        name: {"value": None, "example": None} for name in _STATISTICS
+        name: {"value": None, "example": None} for name in statistics
     }
     if not values:
         return result
-    for name, function in _STATISTICS.items():
-        value = float(function(values))
-        result[name]["value"] = value if math.isfinite(value) else None
-        if store_examples and name != "std" and result[name]["value"] is not None:
-            result[name]["example"] = find_closest_path(values, value, paths)
+    _summarize(result, values, paths, direction, config.get("store_examples", False))
     return result
+
+
+def _statistic(values, name, direction):
+    if name in _GAPS:
+        return _gap(values, name, direction)
+    return float(_STATISTICS[name](values))
+
+
+def _summarize(result, values, paths, direction, store_examples):
+    for name in result:
+        value = _statistic(values, name, direction)
+        if value is None or not math.isfinite(value):
+            continue
+        result[name]["value"] = value
+        if store_examples and name not in ("std", *_GAPS):
+            result[name]["example"] = find_closest_path(values, value, paths)
 
 
 def _first_example(items, enabled):
@@ -88,7 +130,10 @@ def _field_kind(field, config):
 
 
 def calculate_stats(
-    data_list: list[tuple[str, Any]], field_configs: dict[str, dict[str, Any]]
+    data_list: list[tuple[str, Any]],
+    field_configs: dict[str, dict[str, Any]],
+    *,
+    statistics: tuple[str, ...] | None = None,
 ):
     """Describe one selection. Group predicates and overall metrics live elsewhere.
 
@@ -96,6 +141,7 @@ def calculate_stats(
     denominators use the complete group, including missing observations. Missing
     observations are never selected as negative examples.
     """
+    requested = _requested(statistics)
     data = [
         (path, row.dict() if hasattr(row, "dict") else row) for path, row in data_list
     ]
@@ -106,9 +152,7 @@ def calculate_stats(
         if kind == "ratio":
             result["ratios"][field] = _ratio(items, len(data), config)
         else:
-            result["statistics"][field] = _numeric(
-                items, config.get("store_examples", False)
-            )
+            result["statistics"][field] = _numeric(items, config, requested)
     return result
 
 

@@ -187,7 +187,12 @@ Empty selections and missing measurements use `null` values/examples rather than
 
 Existing field patterns and `store_examples` remain supported. Callers should
 specify `kind` explicitly. Missing kinds are rejected regardless of the field name.
-The former flat statistics keys and separate examples map are no longer emitted.
+Use the keyword argument `statistics` to select the exact numeric calculations.
+The two additional statistics `best_second_gap` and `best_quantile_90_gap`
+measure the distance from the best observation to the runner-up and to the
+linearly interpolated 90th percentile. Set the field's `direction` to `min`
+or `max`. Both gaps have null examples. Missing direction leaves both values
+null. One observation gives a zero percentile gap and a null runner-up gap.
 
 Use terminal_app.google_sheets.send_to_google to upload a report. Drive,
 formatting and credential helpers are available in their respective modules.

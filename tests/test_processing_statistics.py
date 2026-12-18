@@ -139,3 +139,46 @@ def test_inconsistent_ratio_is_localised_before_export(count, ratio):
     group["ratios"]["flag"].update(count=count, ratio=ratio)
     with pytest.raises(ValueError, match=r"results\.groups\.valid\.ratios\.flag\.ratio"):
         validate_ratios({"valid": group})
+
+
+GAPS = ("best_second_gap", "best_quantile_90_gap")
+
+
+@pytest.mark.parametrize(
+    "values,direction,second,p90",
+    [
+        ([0.2, 0.3, 0.9], "max", 0.6, 0.12),
+        ([0.2, 0.3, 0.9], "min", 0.1, 0.58),
+        ([0.9, 0.9, None], "max", 0, 0),
+        ([0, 0, 1], "min", 0, 0.8),
+        ([0], "max", None, 0),
+        ([None], "min", None, None),
+        ([], "min", None, None),
+        ([0, 1], None, None, None),
+    ],
+)
+def test_attempt_gaps(values, direction, second, p90):
+    rows = [(str(i), {"CD": value, "flag": i % 2}) for i, value in enumerate(values)]
+    fields = {**FIELDS, "CD": {**FIELDS["CD"], "direction": direction}}
+    ordinary = calculate_stats(rows, fields)
+    keys = tuple(ordinary["statistics"]["CD"])
+    result = calculate_stats(rows, fields, statistics=(*keys, *GAPS))
+    cells = result["statistics"]["CD"]
+    for gap, expected in zip(GAPS, (second, p90), strict=True):
+        cell = cells.pop(gap)
+        assert cell["example"] is None
+        assert cell["value"] == pytest.approx(expected)
+    assert result == ordinary
+    if values == [0.2, 0.3, 0.9]:
+        assert cells["quantile_90"]["value"] == pytest.approx(0.78)
+
+
+@pytest.mark.parametrize("names", [("unknown",), ("mean", "mean")])
+def test_statistics_require_known_unique_names_even_without_rows(names):
+    with pytest.raises(ValueError, match="statistics"):
+        calculate_stats([], FIELDS, statistics=names)
+
+
+def test_statistics_reject_invalid_direction_even_for_empty_sample():
+    with pytest.raises(ValueError, match="direction"):
+        calculate_stats([], {"cost": {"kind": "statistics", "direction": "bad"}}, statistics=GAPS)
