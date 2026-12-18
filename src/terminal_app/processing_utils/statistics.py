@@ -4,7 +4,16 @@ from typing import Any, Callable, SupportsFloat
 
 import numpy as np
 
-from terminal_app.utils.utils import filter_by_regex, is_regex_pattern
+from terminal_app.utils.utils import is_regex_pattern
+
+from .ratios import distribution, validate_classes, validate_ratios
+
+__all__ = (
+    "calculate_stats",
+    "find_closest_path",
+    "validate_classes",
+    "validate_ratios",
+)
 
 _STATISTICS: dict[str, Callable[[list[float]], SupportsFloat]] = {
     "mean": np.mean,
@@ -23,18 +32,6 @@ def find_closest_path(values, target_value, paths):
         return None
     index = min(range(len(values)), key=lambda i: abs(values[i] - target_value))
     return paths[index] or None
-
-
-def _field_configs(data, field_configs):
-    result: dict[str, dict[str, Any]] = {}
-    fields = set().union(*(row.keys() for _, row in data)) if data else set()
-    for field, config in field_configs.items():
-        if is_regex_pattern(field):
-            for matched in sorted(filter_by_regex(list(fields), field)):
-                result.setdefault(matched, config)
-        else:
-            result[field] = config
-    return result
 
 
 _GAPS = ("best_second_gap", "best_quantile_90_gap")
@@ -82,6 +79,8 @@ def _numeric(items, config, statistics):
 def _statistic(values, name, direction):
     if name in _GAPS:
         return _gap(values, name, direction)
+    if min(values) == max(values):
+        return 0.0 if name == "std" else values[0]
     return float(_STATISTICS[name](values))
 
 
@@ -95,34 +94,11 @@ def _summarize(result, values, paths, direction, store_examples):
             result[name]["example"] = find_closest_path(values, value, paths)
 
 
-def _first_example(items, enabled):
-    return (items[0][0] or None) if enabled and items else None
-
-
-def _ratio(items, group_count, config):
-    if any(value not in (False, True, 0, 1) for _, value in items):
-        raise ValueError("Ratio fields must contain booleans or 0/1 values")
-    positive = [(path, value) for path, value in items if bool(value)]
-    negative = [(path, value) for path, value in items if not bool(value)]
-    examples = config.get("store_examples", False)
-    return {
-        "count": len(positive),
-        "ratio": len(positive) / group_count if group_count and items else None,
-        "positive_example": _first_example(positive, examples),
-        "negative_example": _first_example(negative, examples),
-    }
-
-
-def _observed_items(data, field):
-    items = []
-    for path, row in data:
-        value = row.get(field)
-        if value is not None and math.isfinite(value):
-            items.append((path, value))
-    return items
-
-
 def _field_kind(field, config):
+    if is_regex_pattern(field):
+        raise ValueError(f"{field}: expand patterns against declarations first")
+    if type(config.get("store_examples", False)) is not bool:
+        raise ValueError(f"{field}: invalid store_examples")
     kind = config.get("kind")
     if kind not in ("statistics", "ratio"):
         raise ValueError(f"Unknown field kind for {field}: {kind}")
@@ -137,50 +113,35 @@ def calculate_stats(
 ):
     """Describe one selection. Group predicates and overall metrics live elsewhere.
 
-    Each field declares ``kind='statistics'`` or ``kind='ratio'``. Ratio
-    denominators use the complete group, including missing observations. Missing
-    observations are never selected as negative examples.
+    Fields must be explicit. Missing observations only affect coverage.
     """
     requested = _requested(statistics)
     data = [
-        (path, row.dict() if hasattr(row, "dict") else row) for path, row in data_list
+        (path, row.model_dump() if hasattr(row, "model_dump") else row)
+        for path, row in data_list
     ]
     result = {"statistics": {}, "ratios": {}, "summary": {"count": len(data)}}
-    for field, config in _field_configs(data, field_configs).items():
+    for field, config in field_configs.items():
         kind = _field_kind(field, config)
-        items = _observed_items(data, field)
+        items = [(path, row[field]) for path, row in data if row.get(field) is not None]
         if kind == "ratio":
-            result["ratios"][field] = _ratio(items, len(data), config)
+            result["ratios"][field] = _classes(items, len(data), config, field)
         else:
-            result["statistics"][field] = _numeric(items, config, requested)
+            result["statistics"][field] = _numbers(items, config, requested, field)
     return result
 
 
-def _consistent_ratio(size: int, count: int, ratio: float | None) -> bool:
-    if type(count) is not int or not 0 <= count <= size:
-        return False
-    if ratio is None:
-        return count == 0
-    return type(ratio) in (int, float) and size > 0 and ratio == count / size
+def _numbers(items, config, requested, field):
+    if "classes" in config:
+        raise ValueError(f"{field}: classes require kind=ratio")
+    if any(type(value) not in (int, float) for _, value in items):
+        raise ValueError(f"{field}: expected numerical observations")
+    finite = [(path, value) for path, value in items if math.isfinite(value)]
+    return _numeric(finite, config, requested)
 
 
-def validate_ratios(groups: dict[str, Any]) -> None:
-    """Check standard ratios on the final groups before storing the summary.
-
-    Missing observations count towards the denominator. Without observations
-    the ratio is unknown, which still requires zero positive observations.
-    """
-    for name, group in groups.items():
-        _validate_group(name, group)
-
-
-def _validate_group(name: str, group: dict[str, Any]) -> None:
-    size = group["summary"]["count"]
-    if type(size) is not int or size < 0:
-        raise ValueError(f"results.groups.{name}.summary.count: invalid group size")
-    for field, cell in group["ratios"].items():
-        if not _consistent_ratio(size, cell["count"], cell["ratio"]):
-            raise ValueError(
-                f"results.groups.{name}.ratios.{field}.ratio: "
-                "ratio contradicts the positive count and group size"
-            )
+def _classes(items, size, config, field):
+    try:
+        return distribution(items, size, config)
+    except ValueError as exc:
+        raise ValueError(f"{field}: {exc}") from exc

@@ -8,7 +8,11 @@ from terminal_app.processing_utils.utils import save_meta_callback
 
 FIELDS = {
     "CD": {"kind": "statistics", "store_examples": True},
-    "flag": {"kind": "ratio", "store_examples": True},
+    "flag": {
+        "kind": "ratio",
+        "store_examples": True,
+        "classes": [{"value": True, "label": "Yes"}, {"value": False, "label": "No"}],
+    },
 }
 
 
@@ -18,10 +22,12 @@ def test_statistics_keep_zero_and_example_with_single_observation():
     assert result["statistics"]["CD"]["mean"] == {"value": 0, "example": "one"}
     assert result["statistics"]["CD"]["std"] == {"value": 0, "example": None}
     assert result["ratios"]["flag"] == {
-        "count": 0,
-        "ratio": 0,
-        "positive_example": None,
-        "negative_example": "one",
+        "observed_count": 1,
+        "observed_ratio": 1,
+        "classes": [
+            {"value": True, "count": 0, "ratio": 0, "example": None},
+            {"value": False, "count": 1, "ratio": 1, "example": "one"},
+        ],
     }
 
 
@@ -29,20 +35,22 @@ def test_empty_groups_are_json_safe_and_keep_declared_schema():
     result = calculate_stats([], FIELDS)
     assert result["summary"]["count"] == 0
     assert result["statistics"]["CD"]["mean"] == {"value": None, "example": None}
-    assert result["ratios"]["flag"]["ratio"] is None
+    assert result["ratios"]["flag"]["observed_ratio"] is None
     json.dumps(result, allow_nan=False)
 
 
-def test_missing_observation_cannot_be_negative_example():
+def test_missing_observation_only_affects_coverage():
     result = calculate_stats(
         [("missing", {}), ("positive", {"flag": True}), ("negative", {"flag": False})],
         FIELDS,
     )
     assert result["ratios"]["flag"] == {
-        "count": 1,
-        "ratio": 1 / 3,
-        "positive_example": "positive",
-        "negative_example": "negative",
+        "observed_count": 2,
+        "observed_ratio": 2 / 3,
+        "classes": [
+            {"value": True, "count": 1, "ratio": 0.5, "example": "positive"},
+            {"value": False, "count": 1, "ratio": 0.5, "example": "negative"},
+        ],
     }
 
 
@@ -136,8 +144,10 @@ def test_ratios_match_group_including_missing_observations(observations):
 )
 def test_inconsistent_ratio_is_localised_before_export(count, ratio):
     group = calculate_stats([("a", {"flag": True}), ("b", {"flag": None})], FIELDS)
-    group["ratios"]["flag"].update(count=count, ratio=ratio)
-    with pytest.raises(ValueError, match=r"results\.groups\.valid\.ratios\.flag\.ratio"):
+    group["ratios"]["flag"].update(observed_count=count, observed_ratio=ratio)
+    with pytest.raises(
+        ValueError, match=r"results\.groups\.valid\.ratios\.flag: invalid coverage"
+    ):
         validate_ratios({"valid": group})
 
 
@@ -158,7 +168,9 @@ GAPS = ("best_second_gap", "best_quantile_90_gap")
     ],
 )
 def test_attempt_gaps(values, direction, second, p90):
-    rows = [(str(i), {"CD": value, "flag": i % 2}) for i, value in enumerate(values)]
+    rows = [
+        (str(i), {"CD": value, "flag": bool(i % 2)}) for i, value in enumerate(values)
+    ]
     fields = {**FIELDS, "CD": {**FIELDS["CD"], "direction": direction}}
     ordinary = calculate_stats(rows, fields)
     keys = tuple(ordinary["statistics"]["CD"])
@@ -181,4 +193,6 @@ def test_statistics_require_known_unique_names_even_without_rows(names):
 
 def test_statistics_reject_invalid_direction_even_for_empty_sample():
     with pytest.raises(ValueError, match="direction"):
-        calculate_stats([], {"cost": {"kind": "statistics", "direction": "bad"}}, statistics=GAPS)
+        calculate_stats(
+            [], {"cost": {"kind": "statistics", "direction": "bad"}}, statistics=GAPS
+        )
