@@ -218,3 +218,7 @@ directory when read or materialized.
 Use `terminal_app.processing_utils.statistics.validate_ratios(groups)` on
 the final grouped statistics before publication to check coverage, class
 counts and proportions. A failed check identifies the group and field.
+
+## Shared quality checks
+
+The repository includes Python quality 2.0.4 from [usecoreai/Templates](https://github.com/usecoreai/Templates/tree/bb5c47cd06168d1ddd9578cb28c37fd04fb30d3a/code/quality/). With the development dependencies installed under Python 3.11, run `make quality PYTHON=python`.
